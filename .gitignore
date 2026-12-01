@@ -1,0 +1,4 @@
+assets/.venv/
+assets/runtime/
+assets/**/__pycache__/
+*.pyc
