@@ -28,6 +28,23 @@ function Finish($c) {
   exit $c
 }
 
+# USB 调试还没开时 adb 读不到机型，改从 Windows 已连接的设备名里找品牌线索。
+# 返回品牌显示名；找不到返回空字符串，由 Agent 直接问用户品牌型号。
+function Guess-BrandFromPnp($names) {
+  $joined = ($names -join " ").ToLowerInvariant()
+  $pairs = @(
+    @("redmi", "小米/红米"), @("xiaomi", "小米/红米"),
+    @("huawei", "华为"), @("honor", "荣耀"),
+    @("oppo", "OPPO/一加/真我"), @("oneplus", "一加"), @("realme", "真我"),
+    @("vivo", "vivo/iQOO"), @("iqoo", "vivo/iQOO"),
+    @("samsung", "三星"), @("google", "Google/Pixel"), @("pixel", "Google/Pixel"),
+    @("meizu", "魅族"), @("motorola", "摩托罗拉"), @("asus", "华硕"),
+    @("sony", "索尼"), @("lg", "LG")
+  )
+  foreach ($p in $pairs) { if ($joined.Contains($p[0])) { return $p[1] } }
+  return ""
+}
+
 Step "1/5 Python"
 $pyExe = ""; $pyArgs = @(); $pyVer = ""; $hiVer = ""
 
@@ -96,6 +113,16 @@ if (-not (Test-Path $adb)) {
 }
 
 Step "3/5 手机连接"
+# 先扫 Windows 设备列表：USB 调试未开启时 adb 看不到设备，但 MTP/ADB 设备名通常带品牌型号
+$pnpNames = @()
+try {
+  $pnpNames = @(Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match 'Android|ADB|MTP|Portable|Phone|手机|Redmi|HUAWEI|Honor|OPPO|realme|OnePlus|vivo|IQOO|Samsung|Google|Pixel|Meizu|Motorola|ASUS|Sony|LG' } |
+    ForEach-Object { $_.Name } | Select-Object -Unique)
+} catch {}
+$report.pnp_devices = $pnpNames
+$report.guess_brand = Guess-BrandFromPnp $pnpNames
+
 $serial = ""; $state = ""
 if ($report.adb) {
     & $adb start-server 2>$null | Out-Null
@@ -105,17 +132,24 @@ if ($report.adb) {
 }
 if (-not $serial) {
     Bad "没检测到任何设备"
+    $brandHint = if ($report.guess_brand) {
+        "已从电脑识别到品牌线索：$($report.guess_brand)。AI 会按该品牌给你精确的 USB 调试步骤"
+    } else {
+        "AI 没认出品牌，请直接告诉 AI 你的手机品牌和型号，再按对应步骤操作"
+    }
     Hints @("换一根能传数据的线（很多充电线只有电没有数据）",
             "手机解锁后重新插拔，选「传输文件」模式",
-            "设置→关于手机→连点版本号 7 次，打开开发者选项",
-            "开发者选项里打开「USB 调试」；OPPO/真我/一加 还要打开「USB 调试（安全设置）」，否则脚本能截图但点不动",
+            $brandHint,
+            "不同品牌入口不同，不要只按 OPPO 那套找；详见 references/usb-debugging.md",
             "手机上弹出「是否允许 USB 调试」时点【允许】")
     $report.device = $null
     $code = 2
 } elseif ($state -ne "device") {
     Bad "设备状态是 $state（未授权或离线）"
-    Hints @("看手机屏幕，点【允许 USB 调试】并勾选始终允许；看不到弹窗就拔线重插",
-            "若显示 offline：adb kill-server 后重插")
+    $authHints = @("看手机屏幕，点【允许 USB 调试】并勾选始终允许；看不到弹窗就拔线重插",
+                   "若显示 offline：adb kill-server 后重插")
+    if ($report.guess_brand) { $authHints += "已从电脑识别到品牌线索：$($report.guess_brand)，可按该品牌的步骤找开发者选项" }
+    Hints $authHints
     $report.device = $null
     $report.device_state = $state
     $code = 2
@@ -124,13 +158,17 @@ if (-not $serial) {
     Ok "设备 $serial"
     $model = ((& $adb -s $serial shell getprop ro.product.model) -join "").Trim()
     $ver = ((& $adb -s $serial shell getprop ro.build.version.release) -join "").Trim()
+    $brand = ((& $adb -s $serial shell getprop ro.product.brand) -join "").Trim()
+    $manufacturer = ((& $adb -s $serial shell getprop ro.product.manufacturer) -join "").Trim()
     $size = ((((& $adb -s $serial shell wm size) -join " ") -replace "Physical size:", "").Trim())
     $density = ((((& $adb -s $serial shell wm density) -join " ") -replace "Physical density:", "").Trim())
     $report.model = $model
     $report.android = $ver
+    $report.brand = $brand
+    $report.manufacturer = $manufacturer
     $report.screen = $size
     $report.density = $density
-    Ok "$model / Android $ver / $size / 密度 $density"
+    Ok "$brand $model / Android $ver / $size / 密度 $density"
     if ($size -match "(\d+)x(\d+)") {
         if ([int]$Matches[2] -gt [int]$Matches[1]) { Ok "竖屏，模板按屏宽自动缩放，换分辨率不用改代码" }
         else { Warn "当前横屏，挂机前请转回竖屏" }

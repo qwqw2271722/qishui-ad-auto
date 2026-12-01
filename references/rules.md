@@ -14,8 +14,9 @@
 
 1. 依赖必须锁版本：`onnxruntime==1.18.1`、`opencv-python==4.10.0.84`、`numpy==1.26.4`、`rapidocr-onnxruntime==1.4.4`、Python 3.12。
    `onnxruntime 1.32` 在部分老 Xeon（如 E5-2690 v3）上会直接 `0xC0000005` 崩，别升。
-2. OPPO / 真我 / 一加 必须开「USB 调试（安全设置）」，只开普通 USB 调试时 `input tap` 无效但截图正常，表现为"能识别不点击"。
+2. OPPO / 真我 / 一加 必须开「USB 调试（安全设置）」，只开普通 USB 调试时 `input tap` 无效但截图正常，表现为"能识别不点击"。其他品牌按 `references/usb-debugging.md` 里对应品牌的路径引导。
 3. 挂机期间保持亮屏常亮、前台停在汽水音乐；App 切后台会被暂停广告计时。
+42. 引导开 USB 调试前必须先识别品牌：优先读 `setup.ps1 -Json` 的 `brand`/`model`；**调试没开时 adb 看不到设备**，此时用 `guess_brand`/`pnp_devices`（Windows 设备列表线索）；两者都为空就直接问用户品牌型号。按 `references/usb-debugging.md` 给对应品牌的分步路径，不要把 OPPO 那套当通用步骤；用户开完后重跑 setup 验证，不要假设成功。
 
 ## 二、页面识别
 

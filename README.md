@@ -48,18 +48,41 @@ cd qishui-ad-auto
 
 仓库自带 `adb.exe`，但不带 Python 虚拟环境，依赖由 `setup.ps1` 现装。
 
-### 2. 手机设置（必须手动完成）
+### 2. 插线，让 AI 识别你的手机
 
-1. 设置 → 关于手机 → 连点「版本号」7 次，打开开发者选项
-2. 开发者选项 → 打开「USB 调试」
-3. **OPPO / 真我 / 一加：再打开「USB 调试（安全设置）」**
-4. 插上数据线，手机选择「传输文件」模式
-5. 手机弹出「允许 USB 调试」时点「允许」（可勾选始终允许）
-6. 打开汽水音乐并登录，停在首页播放页（能看到右下角「免费听 N 天」胶囊）
+先把手机用数据线连上电脑（解锁，USB 用途选「传输文件」），然后让 AI 跑一次体检：
 
-> 登录必须用户本人操作，脚本无法代登录。
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Json
+```
 
-### 3. 环境体检 + 安装依赖
+脚本会从两个来源认手机：
+
+- adb 已授权时：读 `brand`、`model`、`manufacturer`、`android`
+- **USB 调试还没开、adb 看不到设备时**：从 Windows 设备列表里找线索，输出 `guess_brand`、`pnp_devices`（例如设备名里带 "Redmi K60"、"HUAWEI P30"）
+
+如果两类都拿不到，直接告诉 AI 你的手机品牌、型号和系统版本即可。
+
+### 3. 按 AI 给的品牌步骤开启 USB 调试（必须手动完成）
+
+AI 会根据识别结果，从 [`references/usb-debugging.md`](references/usb-debugging.md) 里挑出**你这台手机**的路径，告诉你具体怎么点。不同品牌入口差别很大：
+
+| 品牌 | 关键路径摘要 |
+|---|---|
+| 小米 / 红米 | 我的设备 → 全部参数 → 连点「OS 版本」7 次 → 更多设置 → 开发者选项 |
+| 华为 / 荣耀 | 关于手机 → 连点版本号 7 次 → 系统和更新 → 开发人员选项 |
+| vivo / iQOO | 系统管理 → 关于手机 → 版本信息 → 连点软件版本号 7 次 → 开发者选项 |
+| OPPO / 真我 / 一加 | 关于本机 → 连点版本号 7 次 → 其他设置 → 开发者选项；**还要开「USB 调试（安全设置）」** |
+| 三星 | 关于手机 → 软件信息 → 连点版本号 7 次 → 开发者选项 |
+| Pixel / 原生 Android | 关于手机 → 连点版本号 7 次 → 系统 → 开发者选项 |
+
+上表只是摘要，**完整步骤和备选路径以 AI 给你的品牌引导为准**。开启后手机弹「允许 USB 调试」→ 点「允许」（可勾选始终允许）。
+
+然后打开汽水音乐并登录，停在首页播放页（能看到右下角「免费听 N 天」胶囊）。登录必须用户本人操作，脚本无法代登录。
+
+> AI 会重新跑一次体检确认 `device` 和 `brand` 已能读到，不会假设你开完就一定成功。
+
+### 4. 环境体检 + 安装依赖
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Json
@@ -76,7 +99,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Json
 | `deps=false` | 去掉 `-SkipInstall` 重新运行 setup，等 2~5 分钟装完 |
 | `selfcheck=false` | 按日志排查依赖版本，尤其是 Python 与 onnxruntime |
 
-### 4. 校准（换机型或 App 改版后必做）
+### 5. 校准（换机型或 App 改版后必做）
 
 ```powershell
 assets\.venv\Scripts\python.exe scripts\calibrate.py
@@ -84,7 +107,7 @@ assets\.venv\Scripts\python.exe scripts\calibrate.py
 
 确认输出里有「首页入口『免费听』：1 个」；如果是 0 个，把手机切回正确的首页播放页再跑一次。
 
-### 5. 启动挂机
+### 6. 启动挂机
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
@@ -92,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 脚本会设置 `svc power stayon usb`（插着 USB 不熄屏）+ 亮屏，然后后台启动并立即返回。也可以直接双击 `assets\汽水音乐一键启动.bat`。
 
-### 6. 查看进度
+### 7. 查看进度
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\status.ps1 -Json
@@ -112,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File scripts\status.ps1 -Json
 
 建议每 60 秒轮询一次，只在有变化时汇报。状态文件超过 3 分钟不更新且进程不在，说明异常退出，去看 `assets\runtime\logs\` 里最新日志。
 
-### 7. 停止
+### 8. 停止
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
@@ -124,9 +147,9 @@ powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
 
 ## 给 AI Agent 使用
 
-`SKILL.md` 是给 Agent 的操作手册：体检 → 按结果引导用户设置 → 校准 → 启动 → 每 60 秒读状态 → 收工。将整个仓库目录放到 WorkBuddy 的 user skills 目录（`$env:USERPROFILE\.workbuddy\skills\qishui-ad-auto`）后重载即可。
+`SKILL.md` 是给 Agent 的操作手册：体检 → **识别手机品牌** → 按 [`references/usb-debugging.md`](references/usb-debugging.md) 给用户对应品牌的 USB 调试步骤 → 复检 → 校准 → 启动 → 每 60 秒读状态 → 收工。将整个仓库目录放到 WorkBuddy 的 user skills 目录（`$env:USERPROFILE\.workbuddy\skills\qishui-ad-auto`）后重载即可。
 
-Agent 只做三件事：跑 `setup.ps1 -Json`、跑 `start.ps1`、轮询 `status.ps1 -Json`。**不要自己算坐标、不要自己点手机。**
+Agent 负责识别与引导、跑脚本、轮询状态。**不要自己算坐标、不要自己点手机、不要把 OPPO 的步骤套给所有品牌。**
 
 ## 目录结构
 
@@ -142,7 +165,9 @@ qishui-ad-auto/
 │   ├── platform-tools/adb.exe     # 自带 adb
 │   ├── 汽水音乐一键启动.bat        # 手动双击启动
 │   └── runtime/                   # 运行时生成：status.json / logs / shots / bot.pid
-├── references/rules.md            # 41 条实测规则与踩坑记录
+├── references/
+│   ├── rules.md                   # 42 条实测规则与踩坑记录
+│   └── usb-debugging.md           # 按品牌识别与开启 USB 调试的引导手册
 └── scripts/
     ├── setup.ps1                  # 环境体检 + 依赖安装
     ├── calibrate.py               # 识别校准

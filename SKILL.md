@@ -23,21 +23,24 @@ Copy-Item "$env:TEMP\qs\qishui-ad-auto-main\*" $skills -Recurse -Force
 ## 1. 接管流程（用户说「帮我领奖励」就按序执行，别跳步）
 
 1. **体检**：`powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Json`
-   拿回 JSON：`python / adb / device / model / android / screen / deps / selfcheck`。
+   拿回 JSON：`python / adb / device / model / brand / manufacturer / android / screen / guess_brand / pnp_devices / deps / selfcheck`。
+   `brand/model` 来自 adb（已授权时）；**USB 调试没开时 adb 读不到机型**，此时用 `guess_brand` / `pnp_devices`（从 Windows 设备列表推断）。
 2. **按结果分支**：
    | 结果 | 你该做什么 |
    |---|---|
    | `python=false` | 让用户装 Python 3.12 并勾选 Add to PATH，装完重开终端 |
    | `adb=false` | 网络取不到 platform-tools，让用户手动下载解压到 `assets\platform-tools\` |
-   | `device=null` | 没识别到设备：先换数据线（很多线只能充电）、选「传输文件」、再开开发者选项 |
+   | `device=null` | 没识别到设备：按 `guess_brand` 判断品牌（见第 3 步）；先换数据线、选「传输文件」、再引导开 USB 调试 |
    | 设备状态 `unauthorized` | 让用户看手机屏幕点「允许 USB 调试」 |
    | `deps=false` | 去掉 `-SkipInstall` 重跑 setup，等依赖装完（2~5 分钟） |
-   | 全部通过 | 进第 3 步 |
-3. **引导开设置**（照抄给用户，别只说一遍）：
-   - 设置 → 关于手机 → 连点「版本号」7 次，打开开发者选项
-   - 开发者选项 → 打开「USB 调试」
-   - **OPPO / 真我 / 一加 必须再打开「USB 调试（安全设置）」**，不开能截图但点不动，这是最常见的坑
-   - 插线后手机弹「允许 USB 调试」→ 点允许
+   | 全部通过 | 进第 4 步 |
+3. **识别品牌并引导开 USB 调试**（不要套用 OPPO 那套通用步骤）：
+   - 从体检 JSON 取 `brand` / `model`；没有就取 `guess_brand` / `pnp_devices`；还是没有就直接问用户「品牌、型号、系统版本」，不要瞎猜。
+   - 打开 [references/usb-debugging.md](references/usb-debugging.md)，找到**对应品牌**的分步路径，照抄给用户，一次给全，别只说「去开开发者选项」。
+   - 先告诉用户「我识别到你的手机是 XX（来源：adb / 电脑设备列表）」，再给步骤；用户说找不到就换该品牌的备选路径或追问系统版本。
+   - **OPPO / 真我 / 一加必须再打开「USB 调试（安全设置）」**，不开能截图但点不动；其他品牌按文档里的对应要求。
+   - 用户开完后**重新跑 `setup.ps1 -Json` 验证** `device` 和 `brand`，不要假设已经成功。
+   - 插线弹「允许 USB 调试」→ 让用户点允许（可勾选始终允许）。
 4. **让用户就位**：手机解锁并保持常亮；打开汽水音乐并登录；停在首页（能看到右下「免费听N天」胶囊的播放页）。登录必须用户自己做，你无法代登。
 5. **校准**：`assets\.venv\Scripts\python.exe scripts\calibrate.py`
    确认输出里有「首页入口『免费听』：1 个」。是 0 个就让用户切到正确页面再跑。
@@ -72,7 +75,7 @@ Copy-Item "$env:TEMP\qs\qishui-ad-auto-main\*" $skills -Recurse -Force
 | 频繁重启 App | 空闲阈值必须按秒算，不能按轮数（0.2s 轮询下 8 轮只有 1.6 秒） |
 | 掉进直播间出不来 | 返回键被广告容器吞掉，只能 `am force-stop` 重进，脚本已内置 |
 
-改逻辑前先读 [references/rules.md](references/rules.md)（41 条规则 + 实测数据 + 每条的原因）。
+改逻辑前先读 [references/rules.md](references/rules.md)（42 条规则 + 实测数据 + 每条的原因）。
 
 ## 4. 换机型或 App 改版
 
